@@ -6,7 +6,6 @@ Dottogotchi Heretical Study Companion
   Preboot installs:
     pip install requests pycaw pynput comtypes psutil
 
-    python doodle_client.py --ip 192.168.0.238
 
   Activity detection (Windows):
     - browser open  → "reading"
