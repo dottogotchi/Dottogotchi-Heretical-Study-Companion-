@@ -6,20 +6,24 @@ its code was used as a base for most  of this project.
 HARDWARE
 -Seeeed Studio XIAO ESP32-S3
 -128x128 pixel OLED 
-(These can both be acquired through aliexpress for cheap) 
+-Passive buzzer
+-Blue gel filter(only if you want him to be blue)
+(These can both be through aliexpress for cheap) 
 
 SOFTWARE
 - Pc module is currently built for windows current version all addons that require installation should be listed in the .py      file
 - ESP32 runs circuitpy (install guide:https://learn.adafruit.com/circuitpython-with-esp32-quick-start/installing-circuitpython)
-  all necessary addons are in the folder Circuitpy_lib, after installing circuitpy just drag them in into the lib folder
+  all necessary addons are in the lib folder, after installing circuitpy just drag them in into the lib folder
 - If you want to edit/test files on the ESP32 directly I would recommend installing Thonny 
-IMPORTANT: IF YOU HAVE A DIFFERENT SIZED OLED YOU WILL NEED TO INSTALL A DIFFERENT ADAFRUIT_DISPLAYIO FILE AND CHANGE THE CODE
 
 HTML
-- Lets you control the animations independently of whatever your computer is doing
+- Shows current state of Dotto and allows you to set an alarm
 
 DOTTOS
-Atm there are 4 working animations in the Dottos folder if you want to edit these just open the bmap in paint. 
+Atm there are 4 working animations in the Dottos folder if you want to edit these just open 
+the bmap in paint/kirita/whatever.
+The read state has 2 folders 1 for Dotto getting out the book and 1 for the reading loop.
+The alarm state has a single image as the esp was struggling to run both an animation and play the buzzer.
 All Dottos were created with love in mspaint.
 
 Notes;
