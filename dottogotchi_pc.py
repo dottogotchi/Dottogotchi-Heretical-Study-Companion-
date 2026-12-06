@@ -3,13 +3,18 @@
 Dottogotchi Heretical Study Companion
 ============================================
 
-  Preboot installs via terminal:
+  Preboot installs:
     pip install requests pycaw pynput comtypes psutil
-Run in terminal;
-    python dottogotchi.py --ip {your IP}
+
+    python doodle_client.py --ip 192.168.0.238
+
+  Activity detection (Windows):
+    - browser open  → "reading"
+    - Fast typing   → "writing"
+    - Default       → "idle"
+    -button press   → "Funding"
 ============================================
 """
-
 import argparse
 import time
 import threading
@@ -145,7 +150,7 @@ def main():
     )
     parser.add_argument(
         "--state", default=None,
-        choices=["write", "read","idle"],
+        choices=["write", "read", "idle"],
         help="Manually set a specific state (overrides auto-detection)"
     )
     parser.add_argument(
@@ -182,31 +187,27 @@ def main():
     try:
         while True:
             state = detect_state(kb_monitor)
-            
-            # Only send if state changed (reduces network traffic)
+
+            # Only send when state changes
             if state != last_state:
-                timestamp = time.strftime("%H:%M:%S")
-                success = send_state(args.ip, state)
-                if success:
-                    print(f"  [{timestamp}] {state}")
+                print(f"🔄 Dottogotchi state: {state}")
+
+                if send_state(args.ip, state):
                     last_state = state
                     consecutive_errors = 0
                 else:
                     consecutive_errors += 1
+
                     if consecutive_errors >= MAX_ERRORS:
-                        print(f"\n  ❌ Too many connection errors ({MAX_ERRORS}). Exiting.")
-                        print(f"     Check if ESP32 is powered and on same network.")
-                        sys.exit(1)
-            
+                        print("⚠️ Too many connection errors.")
+
             time.sleep(args.interval)
-    
+
     except KeyboardInterrupt:
         print("\n\n  Dottogotchi has stopped")
 
 
 if __name__ == "__main__":
     main()
-
-
 
 
