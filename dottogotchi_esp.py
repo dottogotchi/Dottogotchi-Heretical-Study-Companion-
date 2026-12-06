@@ -47,14 +47,6 @@ def numerical_sort_key(write_dir):
             number += char
     return int(number) if number else 0
 write_sort = sorted(write_frame, key=numerical_sort_key)
-def numerical_sort_key(alarm_dir):
-    number = ""
-    for char in alarm_dir:
-        if char.isdigit():
-            number += char
-    return int(number) if number else 0
-alarm_sort = sorted(alarm_frame, key=numerical_sort_key)
-
 #music
 FOUR_UNSPEAKABLES="""
 2.00 C#6 2 42;
@@ -86,7 +78,7 @@ FOUR_UNSPEAKABLES="""
 43.50 C#6 1.5 42;
 45.00 C6 0.25 42;
 45.25 C#6 0.25 42;
-45.50 C6 6 42;
+51.25 C6 6 42;
 """
 alarm_player = MusicPlayer([board.D10], debug=True)
 alarm_task = None
@@ -95,11 +87,12 @@ async def play_alarm():
         while current_state == ActivityState.STATE_ALARM:
             await alarm_player.play(
                 song=FOUR_UNSPEAKABLES,
-                bpm=472,
+                bpm=60,
             )
             await asyncio.sleep(0)
     except asyncio.CancelledError:
         raise
+    
 
 #wifi connect
 network_name = os.getenv("CIRCUITPY_WIFI_SSID")
@@ -119,7 +112,7 @@ board.I2C(),
 device_address=0x3C,
 )
 display = SH1107(display_bus, width=128, height=128,
-    display_offset=DISPLAY_OFFSET_ADAFRUIT_128x128_OLED_5297, rotation=90)
+    display_offset=DISPLAY_OFFSET_ADAFRUIT_128x128_OLED_5297, rotation=180)
 screen = displayio.Group()
 display.root_group = screen
 frame_index=0
@@ -163,12 +156,14 @@ state_change_time = 0
 state_just_changed = False
 oneshot_played = False
 post_index = 0
-beat_phase = 0
+beat_phases = 0
 frame_index = 0
 read_loop_mode = False
 current_state = ActivityState.STATE_IDLE
 previous_state = current_state
 start_time_seconds = time.time()
+alarm_image_displayed = False
+
 
 #server(html control)
 pool= socketpool.SocketPool(wifi.radio)
@@ -569,6 +564,7 @@ def state(request):
     global post_index
     global beat_phases
     global read_loop_mode
+    global alarm_image_displayed
     
     try:
         data = request.json()
@@ -599,6 +595,7 @@ def state(request):
             oneshot_played = False
             post_index = 0
             read_loop_mode = False
+            alarm_image_displayed = False 
 
             print(
                 "State changed:",
@@ -629,7 +626,6 @@ def state(request):
 @server.route("/status", methods=["GET"])
 def handle_get_status(request):
     uptime = int(time.time() - start_time_seconds)
-    gc.collect()
     free = gc.mem_free()
     return Response(
     request,
@@ -662,19 +658,58 @@ async def device_loop():
     global frame_index
     global read_loop_mode
     global alarm_task
+    global alarm_image_displayed
+
+    # Keep alarm image objects alive
+    alarm_bitmap = None
+    alarm_obd = None
 
     while True:
         server.poll()
+        await asyncio.sleep(0)
+
+        # Manage alarm music
         if current_state == ActivityState.STATE_ALARM:
             if alarm_task is None:
                 alarm_task = asyncio.create_task(play_alarm())
         elif alarm_task is not None:
             alarm_task.cancel()
             alarm_task = None
-        
+
+        # ALARM: display only once
+        if current_state == ActivityState.STATE_ALARM:
+
+            if not alarm_image_displayed:
+                if alarm_frame:
+                    filename = alarm_dir + "/" + alarm_frame[0]
+
+                    try:
+                        with open(filename, "rb") as f:
+                            alarm_obd = displayio.OnDiskBitmap(f)
+                            alarm_bitmap = displayio.TileGrid(
+                                alarm_obd,
+                                pixel_shader=alarm_obd.pixel_shader,
+                            )
+
+                            screen.append(alarm_bitmap)
+                            display.refresh(
+                                target_frames_per_second=20
+                            )
+
+                            alarm_image_displayed = True
+
+                    except OSError as e:
+                        print("Alarm image error:", e)
+
+            # Do not refresh or animate during alarm
+            await asyncio.sleep(0.05)
+            continue
+
+        # Select normal animation
         if current_state == ActivityState.STATE_WRITE:
             frames = write_sort
             folder = write_dir
+
         elif current_state == ActivityState.STATE_READ:
             if read_loop_mode:
                 frames = readl_frame
@@ -683,34 +718,36 @@ async def device_loop():
                 frames = read_frame
                 folder = read_dir
 
-        elif current_state == ActivityState.STATE_ALARM:
-            frames = alarm_frame
-            folder = alarm_dir
-            
-        elif current_state == ActivityState.STATE_IDLE:
+        else:
             frames = idle_frame
             folder = idle_dir
-        
+
+        # Display normal animation
         if frames:
             frame_index %= len(frames)
             filename = folder + "/" + frames[frame_index]
+
             try:
                 with open(filename, "rb") as f:
-                    odb = displayio.OnDiskBitmap(f)
+                    obd = displayio.OnDiskBitmap(f)
                     bitmap = displayio.TileGrid(
-                        odb,
-                        pixel_shader=odb.pixel_shader,
+                        obd,
+                        pixel_shader=obd.pixel_shader,
                     )
+
                     screen.append(bitmap)
                     display.refresh(
                         target_frames_per_second=20
                     )
                     screen.pop()
+
                     del bitmap
-                    del odb
+                    del obd
+
             except OSError as e:
-                    print("Animation frame error:", e)
-      
+                print("Animation frame error:", e)
+
+            # Reading animation transition
             if current_state == ActivityState.STATE_READ:
                 if not read_loop_mode:
                     if frame_index == len(read_frame) - 1:
@@ -720,11 +757,10 @@ async def device_loop():
                         frame_index += 1
                 else:
                     frame_index = (frame_index + 1) % len(readl_frame)
+
             else:
                 frame_index = (frame_index + 1) % len(frames)
 
-        gc.collect()
-        await asyncio.sleep(0)
-
+        await asyncio.sleep(0.01)
+        
 asyncio.run(device_loop())
-
