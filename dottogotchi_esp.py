@@ -1,6 +1,8 @@
 import board
 import displayio
 import i2cdisplaybus
+import busio
+import digitalio
 from adafruit_displayio_sh1107 import SH1107, DISPLAY_OFFSET_ADAFRUIT_128x128_OLED_5297
 import adafruit_imageload
 import os
@@ -19,11 +21,21 @@ import json
 import gc
 import asyncio
 from buzzer_music.player import MusicPlayer
+import storage
+import adafruit_sdcard
+
+#SD setup
+SD_CS = board.TX 
+spi = busio.SPI(board.SCK, board.MOSI, board.MISO)
+cs = digitalio.DigitalInOut(SD_CS)
+sdcard = adafruit_sdcard.SDCard(spi, cs)
+vfs = storage.VfsFat(sdcard)
+storage.mount(vfs, "/sd")
 
 #display reset
 displayio.release_displays()
 #directories
-root_path = '/dottos'
+root_path = '/sd/dottos'
 folders = ['wake','write','read','read_loop']
 
 write_dir = root_path + "/write"
@@ -38,6 +50,9 @@ wake_dir = root_path + "/wake"
 wake_frame=os.listdir(wake_dir)
 alarm_dir = root_path + "/alarm"
 alarm_frame=os.listdir(alarm_dir)
+code_dir = root_path + "/code"
+code_frame=os.listdir(code_dir)
+
 
 #frame sorting
 def numerical_sort_key(write_dir):
@@ -47,7 +62,16 @@ def numerical_sort_key(write_dir):
             number += char
     return int(number) if number else 0
 write_sort = sorted(write_frame, key=numerical_sort_key)
-#music
+
+def numerical_sort_key(code_dir):
+    number = ""
+    for char in write_dir:
+        if char.isdigit():
+            number += char
+    return int(number) if number else 0
+code_sort = sorted(code_frame, key=numerical_sort_key)
+
+#buzzer music
 FOUR_UNSPEAKABLES="""
 0.00 C#6 2 42;
 2.00 C#6 1 42;
@@ -79,7 +103,6 @@ FOUR_UNSPEAKABLES="""
 43.75 C6 0.25 42;
 44.00 C#6 0.25 42;
 44.25 C6 6 42;
-"""
 """
 alarm_player = MusicPlayer([board.D10], debug=True)
 alarm_task = None
@@ -113,7 +136,7 @@ board.I2C(),
 device_address=0x3C,
 )
 display = SH1107(display_bus, width=128, height=128,
-    display_offset=DISPLAY_OFFSET_ADAFRUIT_128x128_OLED_5297, rotation=180)
+    display_offset=DISPLAY_OFFSET_ADAFRUIT_128x128_OLED_5297, rotation=360)
 screen = displayio.Group()
 display.root_group = screen
 frame_index=0
@@ -124,6 +147,7 @@ class ActivityState:
     STATE_WRITE = 1
     STATE_IDLE = 2
     STATE_ALARM = 3
+    STATE_CODE = 4
 
 def state_to_string(state):
     if state == ActivityState.STATE_WRITE:
@@ -134,6 +158,8 @@ def state_to_string(state):
         return "idling"
     elif state == ActivityState.STATE_ALARM:
         return "alarmed"
+    elif state == ActivityState.STATE_CODE:
+        return "coding"
     return "unknown"
 
 def string_to_state(s):
@@ -145,6 +171,8 @@ def string_to_state(s):
            return ActivityState.STATE_IDLE
     elif s == "alarmed":
         return ActivityState.STATE_ALARM
+    elif s == "coding":
+        return ActivityState.STATE_CODE
     return ActivityState.STATE_IDLE
 
 def parse_state_native(text):
@@ -575,7 +603,7 @@ def state(request):
         new_state = string_to_state(state_str)
 
         if state_str not in (
-            "writing", "reading", "idling", "alarmed"
+            "writing", "reading", "idling", "alarmed", "coding"
         ):
             return Response(
                 request,
@@ -669,17 +697,15 @@ async def device_loop():
         server.poll()
         await asyncio.sleep(0)
 
-        # Manage alarm music
+        #Alarm set up
         if current_state == ActivityState.STATE_ALARM:
             if alarm_task is None:
                 alarm_task = asyncio.create_task(play_alarm())
         elif alarm_task is not None:
             alarm_task.cancel()
             alarm_task = None
-
-        # ALARM: display only once
+            
         if current_state == ActivityState.STATE_ALARM:
-
             if not alarm_image_displayed:
                 if alarm_frame:
                     filename = alarm_dir + "/" + alarm_frame[0]
@@ -698,18 +724,19 @@ async def device_loop():
                             )
 
                             alarm_image_displayed = True
-
                     except OSError as e:
                         print("Alarm image error:", e)
-
-            # Do not refresh or animate during alarm
             await asyncio.sleep(0.05)
             continue
 
-        # Select normal animation
+        # State animations
         if current_state == ActivityState.STATE_WRITE:
             frames = write_sort
             folder = write_dir
+        
+        elif current_state == ActivityState.STATE_CODE:
+            frames = code_sort
+            folder = code_dir
 
         elif current_state == ActivityState.STATE_READ:
             if read_loop_mode:
@@ -764,4 +791,4 @@ async def device_loop():
 
         await asyncio.sleep(0.01)
         
-asyncio.run(device_loop())
+asyncio.run(device_loop()) 
