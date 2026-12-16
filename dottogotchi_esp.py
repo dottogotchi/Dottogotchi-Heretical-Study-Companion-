@@ -36,7 +36,7 @@ storage.mount(vfs, "/sd")
 displayio.release_displays()
 #directories
 root_path = '/sd/dottos'
-folders = ['wake','write','read','read_loop']
+folders = ['wake','write','read','read_loop', 'code', 'fund']
 
 write_dir = root_path + "/write"
 write_frame = os.listdir(write_dir)
@@ -52,7 +52,8 @@ alarm_dir = root_path + "/alarm"
 alarm_frame=os.listdir(alarm_dir)
 code_dir = root_path + "/code"
 code_frame=os.listdir(code_dir)
-
+code_dir = root_path + "/fund"
+code_frame=os.listdir(fund_dir)
 
 #frame sorting
 def numerical_sort_key(write_dir):
@@ -62,14 +63,8 @@ def numerical_sort_key(write_dir):
             number += char
     return int(number) if number else 0
 write_sort = sorted(write_frame, key=numerical_sort_key)
-
-def numerical_sort_key(code_dir):
-    number = ""
-    for char in write_dir:
-        if char.isdigit():
-            number += char
-    return int(number) if number else 0
 code_sort = sorted(code_frame, key=numerical_sort_key)
+fund_sort = sorted(fund_frame, key=numerical_sort_key)
 
 #buzzer music
 FOUR_UNSPEAKABLES="""
@@ -148,6 +143,7 @@ class ActivityState:
     STATE_IDLE = 2
     STATE_ALARM = 3
     STATE_CODE = 4
+    STATE_FUND = 5
 
 def state_to_string(state):
     if state == ActivityState.STATE_WRITE:
@@ -160,6 +156,8 @@ def state_to_string(state):
         return "alarmed"
     elif state == ActivityState.STATE_CODE:
         return "coding"
+    elif state == ActivityState.STATE_FUND:
+        return "funded"
     return "unknown"
 
 def string_to_state(s):
@@ -173,6 +171,8 @@ def string_to_state(s):
         return ActivityState.STATE_ALARM
     elif s == "coding":
         return ActivityState.STATE_CODE
+    elif s == "funded":
+        return ActivityState.STATE_FUND
     return ActivityState.STATE_IDLE
 
 def parse_state_native(text):
@@ -737,7 +737,9 @@ async def device_loop():
         elif current_state == ActivityState.STATE_CODE:
             frames = code_sort
             folder = code_dir
-
+        elif current_state == ActivityState.STATE_FUND:
+            frames = fund_sort
+            folder = fund_dir
         elif current_state == ActivityState.STATE_READ:
             if read_loop_mode:
                 frames = readl_frame
