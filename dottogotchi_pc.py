@@ -1,4 +1,4 @@
-"""
+""
 ============================================
 Dottogotchi Heretical Study Companion
 ============================================
@@ -6,9 +6,11 @@ Dottogotchi Heretical Study Companion
   Preboot installs:
     pip install requests pycaw pynput comtypes psutil
 
+    python doodle_client.py --ip 192.168.0.238
 
   Activity detection (Windows):
     - browser open  → "reading"
+    - rstudio open  → "coding"
     - Fast typing   → "writing"
     - Default       → "idle"
     -button press   → "Funding"
@@ -111,6 +113,10 @@ def detect_state(kb_monitor):
     kps = kb_monitor.get_kps()
     if kps >= TYPING_KPS_THRESHOLD:
         return "writing"
+
+    if is_process_running("Rstudio.exe"):
+        return "coding"
+    
     if is_process_running("chrome.exe"):
         return "reading"
     # Default
@@ -149,7 +155,7 @@ def main():
     )
     parser.add_argument(
         "--state", default=None,
-        choices=["write", "read", "idle"],
+        choices=["writing", "reading", "idling", "coding", "funding"],
         help="Manually set a specific state (overrides auto-detection)"
     )
     parser.add_argument(
@@ -208,5 +214,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
 
 
